@@ -1,58 +1,74 @@
-import 'package:hooks_riverpod/hooks_riverpod.dart';
-import '../../infrastructure/db/database.dart';
-import '../services/time_utils.dart';
-import 'providers.dart';
-import 'stats_provider.dart' as stats;
+// lib/application/providers/goals_provider.dart
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:drift/drift.dart';
+import 'package:habits_timer/infrastructure/db/database.dart';
 
-class GoalProgress {
-  GoalProgress(
-      {required this.minutesPerWeek,
-      required this.daysPerWeek,
-      required this.doneWeek,
-      required this.daysDone});
-  final int minutesPerWeek;
-  final int daysPerWeek;
-  final Duration doneWeek;
-  final int daysDone;
-}
+import 'database_provider.dart';
 
-final goalProgressProvider =
-    FutureProvider.family<GoalProgress, int>((ref, activityId) async {
-  final db = ref.read(databaseProvider);
-  final goalDao = GoalDao(db);
-  final goal = await goalDao.forActivity(activityId);
-  final totals = await ref.read(stats.totalsProvider(activityId).future);
+/// Objectif (Goal) attaché à une activité
+final goalByActivityProvider =
+StreamProvider.family<Goal?, int>((ref, activityId) {
+  final db = ref.watch(databaseProvider);
+  final q = db.select(db.goals)..where((g) => g.activityId.equals(activityId));
+  return q.watchSingleOrNull();
+});
 
-  // Days done (>= 10 min by default for MVP)
-  final sessionDao = ref.read(sessionDaoProvider);
-  final pauseDao = ref.read(pauseDaoProvider);
-  final now = DateTime.now().toUtc();
-  final weekStart = DateTime.utc(now.year, now.month, now.day).subtract(
-      Duration(days: DateTime.utc(now.year, now.month, now.day).weekday - 1));
-  int daysDone = 0;
-  for (int i = 0; i < 7; i++) {
-    final ds = DateTime.utc(weekStart.year, weekStart.month, weekStart.day + i);
-    final de = ds.add(const Duration(days: 1));
-    final sessions =
-        await sessionDao.recentSessionsForActivity(activityId, limit: 400);
-    Duration sum = Duration.zero;
-    for (final s in sessions) {
-      final pauses = await pauseDao.pausesForSession(s.id);
-      final start =
-          DateTime.fromMillisecondsSinceEpoch(s.startUtc * 1000, isUtc: true);
-      final endSec =
-          s.endUtc ?? (DateTime.now().toUtc().millisecondsSinceEpoch ~/ 1000);
-      final end =
-          DateTime.fromMillisecondsSinceEpoch(endSec * 1000, isUtc: true);
-      sum += effectiveOverlapDuration(start, end, pauses, ds, de);
+/// Sessions récentes d’une activité
+final recentSessionsForActivityProvider =
+StreamProvider.family<List<Session>, int>((ref, activityId) {
+  final db = ref.watch(databaseProvider);
+  final q = (db.select(db.sessions)
+    ..where((s) => s.activityId.equals(activityId))
+    ..orderBy([
+          (s) => OrderingTerm(
+        expression: s.startUtc,
+        mode: OrderingMode.desc,
+      )
+    ])
+    ..limit(20));
+  return q.watch();
+});
+
+/// Total minutes (sessions – pauses) sur le mois en cours pour une activité.
+/// Alias conservé pour compatibilité: `totalsProvider(activityId)`
+final totalsProvider = StreamProvider.family<int, int>((ref, activityId) {
+  final db = ref.watch(databaseProvider);
+  final now = DateTime.now();
+  final start = DateTime(now.year, now.month, 1).millisecondsSinceEpoch;
+  final end = DateTime(now.year, now.month + 1, 1)
+      .subtract(const Duration(seconds: 1))
+      .millisecondsSinceEpoch;
+
+  final q = (db.select(db.sessions)
+    ..where((s) =>
+    s.activityId.equals(activityId) &
+    s.startUtc.isBiggerOrEqualValue(start) &
+    s.startUtc.isSmallerOrEqualValue(end)));
+
+  return q.watch().asyncMap((sessions) async {
+    if (sessions.isEmpty) return 0;
+    final ids = sessions.map((s) => s.id).toList();
+    final pauses = await (db.select(db.pauses)
+      ..where((p) => p.sessionId.isIn(ids)))
+        .get();
+
+    final pausesBySession = <int, List<Pause>>{};
+    for (final p in pauses) {
+      final endUtc = p.endUtc ?? DateTime.now().millisecondsSinceEpoch;
+      pausesBySession.putIfAbsent(p.sessionId, () => []).add(
+        p.copyWith(endUtc: endUtc),
+      );
     }
-    if (sum >= const Duration(minutes: 10)) daysDone++;
-  }
 
-  return GoalProgress(
-    minutesPerWeek: goal?.minutesPerWeek ?? 0,
-    daysPerWeek: goal?.daysPerWeek ?? 0,
-    doneWeek: (totals['week'] ?? Duration.zero),
-    daysDone: daysDone,
-  );
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    int total = 0;
+    for (final s in sessions) {
+      final endUtc = s.endUtc ?? nowMs;
+      final pausesMs = (pausesBySession[s.id] ?? const <Pause>[])
+          .fold<int>(0, (acc, p) => acc + ((p.endUtc ?? nowMs) - p.startUtc));
+      final minutes = ((endUtc - s.startUtc - pausesMs) / 60000).floor();
+      if (minutes > 0) total += minutes;
+    }
+    return total;
+  });
 });

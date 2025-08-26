@@ -1,23 +1,28 @@
-// Unified providers: DB + DAOs + ActiveTimer
-import 'package:hooks_riverpod/hooks_riverpod.dart';
+// lib/application/providers/providers.dart
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../infrastructure/db/database.dart';
-import '../services/timer_service.dart';
 
-// Database
-final databaseProvider = Provider<AppDatabase>((ref) => AppDatabase());
+/// Instance unique de la base (Drift).
+final databaseProvider = Provider<AppDatabase>((ref) {
+    // Ton AppDatabase doit avoir un constructeur par défaut (cf. database.dart).
+    // Si chez toi c'est différent (ex: AppDatabase(openConnection())),
+    // adapte la ligne ci-dessous en conséquence.
+    return AppDatabase();
+});
 
-// DAOs
-final activityDaoProvider =
-    Provider<ActivityDao>((ref) => ref.watch(databaseProvider).activityDao);
-final sessionDaoProvider =
-    Provider<SessionDao>((ref) => ref.watch(databaseProvider).sessionDao);
-final pauseDaoProvider =
-    Provider<PauseDao>((ref) => ref.watch(databaseProvider).pauseDao);
-final goalDaoProvider =
-    Provider<GoalDao>((ref) => ref.watch(databaseProvider).goalDao);
+/// DAOs (exposés pour l’UI et les services).
+final activityDaoProvider = Provider<ActivityDao>(
+        (ref) => ActivityDao(ref.read(databaseProvider)),
+);
 
-// Active timer (per activity)
-final activeTimerProvider =
-    StateNotifierProvider.family<ActiveTimerNotifier, ActiveTimerState, int>(
-  (ref, activityId) => ActiveTimerNotifier(ref, activityId),
+final sessionDaoProvider = Provider<SessionDao>(
+        (ref) => SessionDao(ref.read(databaseProvider)),
+);
+
+final pauseDaoProvider = Provider<PauseDao>(
+        (ref) => PauseDao(ref.read(databaseProvider)),
+);
+
+final goalDaoProvider = Provider<GoalDao>(
+        (ref) => GoalDao(ref.read(databaseProvider)),
 );

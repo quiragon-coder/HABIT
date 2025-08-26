@@ -1,18 +1,18 @@
-import 'package:hooks_riverpod/hooks_riverpod.dart';
-import 'heatmap_provider.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-class TrendPoint {
-  const TrendPoint(this.day, this.value);
-  final DateTime day;
-  final Duration value;
-}
+// Façade : on re-expose les providers “compat” sous les noms attendus par l’UI.
+import 'compat_stats_providers.dart' as c;
 
-final weeklyTrendProvider = FutureProvider<List<TrendPoint>>((ref) async {
-  final totals = await ref.watch(dailyTotalsProvider.future);
-  final days = totals.keys.toList()..sort();
-  final points = <TrendPoint>[];
-  for (final d in days) {
-    points.add(TrendPoint(d, totals[d] ?? Duration.zero));
-  }
-  return points;
-});
+// Totaux journaliers (all / période) utilisés dans plusieurs écrans
+final dailyTotalsProvider = c.dailyTotalsProvider;
+final last7DaysTotalsProvider = c.last7DaysTotalsProvider;
+
+// Heatmaps & séries longues
+final last365DaysHeatmapProvider = c.last365DaysHeatmapProvider;
+final activityHeatmapProvider = c.activityHeatmapProvider;
+
+// Stats hebdo / mensuelles
+final currentWeekStatsProvider = c.currentWeekStatsProvider;
+final previousWeekStatsProvider = c.previousWeekStatsProvider;
+final currentMonthStatsProvider = c.currentMonthStatsProvider;
+final previousMonthStatsProvider = c.previousMonthStatsProvider;

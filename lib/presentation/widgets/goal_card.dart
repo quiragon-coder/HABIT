@@ -1,132 +1,100 @@
-import 'dart:math';
 import 'package:flutter/material.dart';
-import '../../application/providers/goals_provider.dart';
-import 'goal_gauge.dart';
 
-/// Card Objectifs avec mini confetti (sans package). Affiche 2 jauges.
-class GoalCard extends StatefulWidget {
-  const GoalCard({super.key, required this.progress});
-  final GoalProgress progress;
+class GoalProgress {
+  final int weeklyGoalMinutes;
+  final int weeklyDoneMinutes;
+  final int monthlyGoalMinutes;
+  final int monthlyDoneMinutes;
 
-  @override
-  State<GoalCard> createState() => _GoalCardState();
+  const GoalProgress({
+    required this.weeklyGoalMinutes,
+    required this.weeklyDoneMinutes,
+    required this.monthlyGoalMinutes,
+    required this.monthlyDoneMinutes,
+  });
+
+  double get weeklyPct =>
+      weeklyGoalMinutes == 0 ? 0 : weeklyDoneMinutes / weeklyGoalMinutes;
+
+  double get monthlyPct =>
+      monthlyGoalMinutes == 0 ? 0 : monthlyDoneMinutes / monthlyGoalMinutes;
 }
 
-class _GoalCardState extends State<GoalCard>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _ctrl;
-  bool _celebrate = false;
+class GoalCard extends StatelessWidget {
+  final String activityName;
+  final GoalProgress progress;
 
-  @override
-  void initState() {
-    super.initState();
-    _ctrl = AnimationController(
-        vsync: this, duration: const Duration(milliseconds: 800));
-    _maybeCelebrate();
-  }
-
-  @override
-  void didUpdateWidget(covariant GoalCard oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    _maybeCelebrate();
-  }
-
-  void _maybeCelebrate() {
-    final weekTarget = widget.progress.minutesPerWeek;
-    final hit =
-        weekTarget > 0 && widget.progress.doneWeek.inMinutes >= weekTarget;
-    if (hit && !_celebrate) {
-      setState(() => _celebrate = true);
-      _ctrl.forward(from: 0);
-      Future.delayed(const Duration(seconds: 1, milliseconds: 200), () {
-        if (mounted) setState(() => _celebrate = false);
-      });
-    }
-  }
-
-  @override
-  void dispose() {
-    _ctrl.dispose();
-    super.dispose();
-  }
+  const GoalCard({
+    super.key,
+    required this.activityName,
+    required this.progress,
+  });
 
   @override
   Widget build(BuildContext context) {
-    final p = widget.progress;
-    final weekTargetMin = p.minutesPerWeek;
-    final week = p.doneWeek.inMinutes;
-    final pr = weekTargetMin == 0 ? 0.0 : week / weekTargetMin;
+    final cs = Theme.of(context).colorScheme;
 
-    return Stack(
-      children: [
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(16.0),
-            child: Column(
-              children: [
-                Row(
-                  children: [
-                    const Icon(Icons.flag, size: 20),
-                    const SizedBox(width: 6),
-                    Text('Objectifs',
-                        style: Theme.of(context).textTheme.titleMedium),
-                    const Spacer(),
-                    if (weekTargetMin > 0)
-                      Chip(
-                        label: Text('${(pr.clamp(0, 1) * 100).round()}%'),
-                        backgroundColor: Theme.of(context)
-                            .colorScheme
-                            .primary
-                            .withValues(alpha: .1),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Wrap(
-                  alignment: WrapAlignment.spaceAround,
-                  spacing: 16,
-                  runSpacing: 16,
-                  children: [
-                    GoalGauge(
-                        progress: pr.isNaN ? 0 : pr,
-                        label: 'Semaine: ${week.round()} / $weekTargetMin min'),
-                    GoalGauge(
-                        progress:
-                            p.daysPerWeek == 0 ? 0 : p.daysDone / p.daysPerWeek,
-                        label: 'Jours: ${p.daysDone}/${p.daysPerWeek}'),
-                  ],
-                ),
-              ],
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(activityName,
+                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+            const SizedBox(height: 12),
+            _Bar(
+              label: 'Semaine',
+              value: progress.weeklyPct.clamp(0, 1),
+              text: '${progress.weeklyDoneMinutes}/${progress.weeklyGoalMinutes} min',
+              color: cs.primary,
             ),
-          ),
+            const SizedBox(height: 8),
+            _Bar(
+              label: 'Mois',
+              value: progress.monthlyPct.clamp(0, 1),
+              text: '${progress.monthlyDoneMinutes}/${progress.monthlyGoalMinutes} min',
+              color: cs.tertiary,
+            ),
+          ],
         ),
-        if (_celebrate)
-          Positioned.fill(
-              child: CustomPaint(painter: _ConfettiPainter(_ctrl.value))),
-      ],
+      ),
     );
   }
 }
 
-class _ConfettiPainter extends CustomPainter {
-  _ConfettiPainter(this.t);
-  final double t;
+class _Bar extends StatelessWidget {
+  final String label;
+  final double value;
+  final String text;
+  final Color color;
 
-  final rnd = Random();
+  const _Bar({
+    required this.label,
+    required this.value,
+    required this.text,
+    required this.color,
+  });
 
   @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()..style = PaintingStyle.fill;
-    for (int i = 0; i < 80; i++) {
-      paint.color = Colors.primaries[i % Colors.primaries.length]
-          .withValues(alpha: (1 - t).clamp(0, 1));
-      final dx = size.width * (i / 80) + (i.isEven ? 1 : -1) * 30 * t;
-      final dy = size.height * .1 + t * (size.height * .8) * (i % 7) / 7;
-      canvas.drawCircle(Offset(dx, dy), 2 + (i % 3) * 1.5, paint);
-    }
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label, style: const TextStyle(fontWeight: FontWeight.w500)),
+        const SizedBox(height: 6),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(8),
+          child: LinearProgressIndicator(
+            value: value,
+            minHeight: 10,
+            backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest,
+            valueColor: AlwaysStoppedAnimation<Color>(color),
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(text, style: const TextStyle(fontSize: 12)),
+      ],
+    );
   }
-
-  @override
-  bool shouldRepaint(covariant _ConfettiPainter oldDelegate) =>
-      oldDelegate.t != t;
 }

@@ -1,8 +1,11 @@
-// lib/infrastructure/db/connection/connection_web.dart
+// Implémentation Web (IndexedDB via drift/web.dart)
 import 'package:drift/drift.dart';
 import 'package:drift/web.dart';
 
-QueryExecutor openConnection() {
-  // IndexedDB + sql.js on Web
-  return WebDatabase('habits_timer_web');
+QueryExecutor openConnectionWeb() {
+  // Le nom sert d’ID d’IndexedDB (persistant).
+  return WebDatabase(
+    'habits_timer',
+    logStatements: false,
+  );
 }

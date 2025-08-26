@@ -1,52 +1,44 @@
-import 'package:hooks_riverpod/hooks_riverpod.dart';
-import 'heatmap_provider.dart';
+// lib/application/providers/compat_stats_providers.dart
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-/// Alias compatible: heatmap sur 365 jours
-final last365DaysHeatmapProvider = dailyTotalsProvider;
-final last365HeatmapProvider = dailyTotalsProvider;
+import 'heatmap_provider.dart'; // HeatDay + dailyTotalsProvider
+import 'stats_provider.dart';   // PeriodStats + week/month providers
 
-Duration _sumBetween(Map<DateTime, Duration> m, DateTime from, DateTime toExclusive) {
-  var sum = Duration.zero;
-  for (final e in m.entries) {
-    final d = e.key;
-    if (!d.isBefore(from) && d.isBefore(toExclusive)) {
-      sum += e.value;
-    }
-  }
-  return sum;
+/// Résumé de stats sur une période "courant vs précédent"
+class StatsSummary {
+  final PeriodStats current;
+  final PeriodStats previous;
+  const StatsSummary({required this.current, required this.previous});
 }
 
-final currentWeekStatsProvider = FutureProvider<Duration>((ref) async {
-  final map = await ref.watch(dailyTotalsProvider.future);
-  final now = DateTime.now().toUtc();
-  final startOfWeek = now.subtract(Duration(days: now.weekday % 7)).toUtc();
-  final from = DateTime.utc(startOfWeek.year, startOfWeek.month, startOfWeek.day);
-  final to = from.add(const Duration(days: 7));
-  return _sumBetween(map, from, to);
+/// Semaine courante vs précédente
+final weekStatsSummaryProvider = FutureProvider<StatsSummary>((ref) async {
+  final cur = await ref.watch(currentWeekStatsProvider.future);
+  final prev = await ref.watch(previousWeekStatsProvider.future);
+  return StatsSummary(current: cur, previous: prev);
 });
 
-final previousWeekStatsProvider = FutureProvider<Duration>((ref) async {
-  final map = await ref.watch(dailyTotalsProvider.future);
-  final now = DateTime.now().toUtc();
-  final startOfWeek = now.subtract(Duration(days: now.weekday % 7)).toUtc();
-  final thisWeekFrom = DateTime.utc(startOfWeek.year, startOfWeek.month, startOfWeek.day);
-  final prevFrom = thisWeekFrom.subtract(const Duration(days: 7));
-  return _sumBetween(map, prevFrom, thisWeekFrom);
+/// Mois courant vs précédent
+final monthStatsSummaryProvider = FutureProvider<StatsSummary>((ref) async {
+  final cur = await ref.watch(currentMonthStatsProvider.future);
+  final prev = await ref.watch(previousMonthStatsProvider.future);
+  return StatsSummary(current: cur, previous: prev);
 });
 
-final currentMonthStatsProvider = FutureProvider<Duration>((ref) async {
-  final map = await ref.watch(dailyTotalsProvider.future);
-  final now = DateTime.now().toUtc();
-  final from = DateTime.utc(now.year, now.month, 1);
-  final to = (now.month == 12) ? DateTime.utc(now.year + 1, 1, 1) : DateTime.utc(now.year, now.month + 1, 1);
-  return _sumBetween(map, from, to);
-});
-
-final previousMonthStatsProvider = FutureProvider<Duration>((ref) async {
-  final map = await ref.watch(dailyTotalsProvider.future);
-  final now = DateTime.now().toUtc();
-  final thisFrom = DateTime.utc(now.year, now.month, 1);
-  final prevTo = thisFrom;
-  final prevFrom = (thisFrom.month == 1) ? DateTime.utc(thisFrom.year - 1, 12, 1) : DateTime.utc(thisFrom.year, thisFrom.month - 1, 1);
-  return _sumBetween(map, prevFrom, prevTo);
+/// Totaux des 7 derniers jours (Map<Date -> minutes]) pour graphiques rapides
+final last7DaysTotalsProvider =
+FutureProvider<Map<DateTime, int>>((ref) async {
+  final now = DateTime.now();
+  final start = DateTime(now.year, now.month, now.day).subtract(
+    const Duration(days: 6),
+  );
+  final range = DateTimeRange(start: start, end: now);
+  final days = await ref.watch(dailyTotalsProvider(range).future);
+  final map = <DateTime, int>{};
+  for (final d in days) {
+    final key = DateTime(d.date.year, d.date.month, d.date.day);
+    map[key] = d.minutes;
+  }
+  return map;
 });

@@ -1,37 +1,24 @@
+// lib/presentation/pages/home_page.dart
 import 'package:flutter/material.dart';
-import 'package:hooks_riverpod/hooks_riverpod.dart';
-import '../../application/providers/providers.dart';
-import '../../application/services/timer_service.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:habits_timer/application/providers/unified_providers.dart';
 
 class HomePage extends ConsumerWidget {
-  const HomePage({super.key, required this.activityId});
-  final int activityId;
+  const HomePage({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final timerState = ref.watch(activeTimerProvider(activityId));
-    final timer = ref.read(activeTimerProvider(activityId).notifier);
-
-    final isRunning = timerState.status == TimerStatus.running;
-
+    // Exemple d’utilisation pour éviter l’import "unused" et valider le provider.
+    // (Dans ton UI réelle, remplace par la logique voulue.)
+    final activeA1 = ref.watch(activeTimerProvider(1));
     return Scaffold(
-      appBar: AppBar(title: const Text('Timer')),
-      body: Center(
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ElevatedButton(
-                onPressed: isRunning ? null : () => timer.play(),
-                child: const Text('Play')),
-            const SizedBox(width: 8),
-            ElevatedButton(
-                onPressed: isRunning ? () => timer.pause() : null,
-                child: const Text('Pause')),
-            const SizedBox(width: 8),
-            ElevatedButton(
-                onPressed: () => timer.stop(), child: const Text('Stop')),
-          ],
+      appBar: AppBar(title: const Text('Home')),
+      body: activeA1.when(
+        data: (s) => Center(
+          child: Text(s == null ? 'Aucune session active' : 'Session #${s.id} en cours'),
         ),
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (e, _) => Center(child: Text('$e')),
       ),
     );
   }

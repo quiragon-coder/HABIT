@@ -1,20 +1,33 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../../application/services/notifications_service.dart';
 
-class StartupRescheduler extends StatelessWidget {
+class StartupRescheduler extends ConsumerWidget {
   const StartupRescheduler({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     WidgetsBinding.instance.addPostFrameCallback((_) async {
-      await NotificationsService.init();
-      await NotificationsService.requestPermissions();
-      // Example: schedule sample weekly (Mon 20:00) and monthly (1st 20:00) for activityId=1
-      await NotificationsService.scheduleWeeklyForAll(
-          1, 'Rappel hebdo', 'N\'oublie pas ta session', 1, 20, 0);
-      await NotificationsService.scheduleMonthlyForAll(
-          1, 'Rappel mensuel', 'Point mensuel', 1, 20, 0);
+      final service = NotificationsService();
+
+      await service.scheduleWeeklyForAll(
+        weekdays: const [DateTime.monday, DateTime.wednesday, DateTime.friday],
+        minute: 9,
+        title: 'On avance ?',
+        body: 'Petit rappel pour tes habitudes',
+        activityId: 0,
+      );
+
+      await service.scheduleMonthlyForAll(
+        dayOfMonth: 1,
+        minute: 9,
+        title: 'Bilan mensuel',
+        body: 'Nouveaux objectifs !',
+        activityId: 0,
+      );
     });
+
     return const SizedBox.shrink();
   }
 }
