@@ -1,14 +1,11 @@
 # ============================
 #  push_to_github.ps1
-#  - Init repo if needed
-#  - Ensure remote 'origin'
-#  - Create Flutter .gitignore (optional)
-#  - Commit and push to main
+#  Init, commit, and push to GitHub
 # ============================
 
 param(
   [string]$ProjectRoot = (Get-Location).Path,
-  [string]$RemoteUrl   = "https://github.com/quiragon-coder/Habits-Timer-FullProject.git",
+  [string]$RemoteUrl   = "https://github.com/quiragon-coder/HABIT.git",
   [string]$Branch      = "main",
   [string]$CommitMessage,
   [switch]$ForcePush,
@@ -17,7 +14,7 @@ param(
 
 function Ensure-Git {
   if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
-    Write-Error "Git not found in PATH."
+    Write-Error "Git not found in PATH. Install Git and retry."
     exit 1
   }
 }
@@ -32,7 +29,7 @@ function Ensure-Dir([string]$path) {
 function Write-FlutterGitIgnore([string]$path) {
   $gitignore = Join-Path $path ".gitignore"
   if (Test-Path $gitignore) {
-    Write-Host ".gitignore already exists."
+    Write-Host ".gitignore already exists. Skipping."
     return
   }
 
@@ -44,7 +41,6 @@ function Write-FlutterGitIgnore([string]$path) {
     ".pub/",
     "build/",
     "coverage/",
-    ".melos_tool/",
     "",
     "# ---- IDEs ----",
     ".idea/",
@@ -83,10 +79,11 @@ function Git-InitIfNeeded([string]$path, [string]$branch) {
   if (-not (Test-Path (Join-Path $path ".git"))) {
     Write-Host "Initializing Git repository..."
     git -C $path init | Out-Null
-    # Create/checkout default branch
+    # create or switch to desired branch
     git -C $path checkout -b $branch 2>$null | Out-Null
   } else {
-    $current = (git -C $path rev-parse --abbrev-ref HEAD)
+    # ensure we are on the desired branch
+    $current = (git -C $path rev-parse --abbrev-ref HEAD).Trim()
     if ($current -ne $branch) {
       $hasBranch = (& git -C $path branch --list $branch).Trim()
       if ([string]::IsNullOrWhiteSpace($hasBranch)) {
@@ -100,9 +97,7 @@ function Git-InitIfNeeded([string]$path, [string]$branch) {
 
 function Git-EnsureRemote([string]$path, [string]$remoteUrl) {
   $existing = ""
-  try {
-    $existing = git -C $path remote get-url origin 2>$null
-  } catch {}
+  try { $existing = git -C $path remote get-url origin 2>$null } catch {}
   if ([string]::IsNullOrWhiteSpace($existing)) {
     git -C $path remote add origin $remoteUrl
     Write-Host "Added remote 'origin' => $remoteUrl"
@@ -158,10 +153,10 @@ if (-not $NoGitIgnore) {
 
 Git-EnsureRemote -path $ProjectRoot -remoteUrl $RemoteUrl
 
-# Optional: user identity hint
+# Optional: show git identity hint
 try {
-  $userName = git -C $ProjectRoot config user.name
-  $userEmail = git -C $ProjectRoot config user.email
+  $userName = (git -C $ProjectRoot config user.name).Trim()
+  $userEmail = (git -C $ProjectRoot config user.email).Trim()
   if ([string]::IsNullOrWhiteSpace($userName) -or [string]::IsNullOrWhiteSpace($userEmail)) {
     Write-Host ""
     Write-Host "Tip: configure your Git identity if needed:"
